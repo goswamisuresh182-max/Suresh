@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="gu">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>નામ સ્કેન</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/tesseract.js/5.0.4/tesseract.min.js"></script>
+<style>
+  body { font-family: sans-serif; max-width: 500px; margin: auto; padding: 16px; }
+  video { width: 100%; border-radius: 8px; background: #000; }
+  button { width: 100%; padding: 14px; font-size: 18px; margin: 8px 0; border: 0; border-radius: 8px; background: #25D366; color: #fff; }
+  button:disabled { background: #999; }
+  input { width: 100%; padding: 12px; font-size: 18px; box-sizing: border-box; }
+  #status { color: #555; min-height: 1.2em; }
+</style>
+</head>
+<body>
+<h3>ડોક્યુમેન્ટમાંથી નામ</h3>
+<video id="video" autoplay playsinline></video>
+<canvas id="canvas" hidden></canvas>
+<button id="snap">📷 ફોટો લો અને નામ કાઢો</button>
+<p id="status"></p>
+<input id="name" placeholder="નામ (જરૂર હોય તો સુધારો)">
+<button id="share">WhatsApp પર મોકલો</button>
+
+<script>
+const PHONE = "919426747257"; // +91 સાથે
+const video = document.getElementById("video");
+const canvas = document.getElementById("canvas");
+const snapBtn = document.getElementById("snap");
+const statusEl = document.getElementById("status");
+const nameInput = document.getElementById("name");
+
+navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } })
+  .then(stream => video.srcObject = stream)
+  .catch(() => statusEl.textContent = "કેમેરા ચાલુ થયો નથી. પરવાનગી આપો.");
+
+function extractName(text) {
+  const lines = text.split("\n").map(l => l.trim()).filter(Boolean);
+  const isName = l => /^[A-Za-z][A-Za-z .]{4,}$/.test(l) &&
+    !/GOVERNMENT|INDIA|AADHAAR|UNIQUE|AUTHORITY|ADDRESS|MALE|FEMALE/i.test(l);
+
+  // નામ સામાન્ય રીતે DOB / જન્મ તારીખ / Male-Female ની પહેલાંની લાઇનમાં હોય છે
+  const marker = lines.findIndex(l => /DOB|Year of Birth|जन्म|જન્મ|Male|Female/i.test(l));
+  if (marker > 0 && isName(lines[marker - 1])) return lines[marker - 1];
+
+  return lines.find(isName) || "";
+}
+
+snapBtn.onclick = async () => {
+  snapBtn.disabled = true;
+  statusEl.textContent = "નામ વાંચી રહ્યા છીએ...";
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+  canvas.getContext("2d").drawImage(video, 0, 0);
+
+  try {
+    const { data: { text } } = await Tesseract.recognize(canvas, "eng+guj");
+    const name = extractName(text);
+    nameInput.value = name;
+    statusEl.textContent = name ? "નામ મળ્યું. ચકાસી લો." : "નામ મળ્યું નહીં. ફરી પ્રયાસ કરો અથવા જાતે લખો.";
+  } catch (e) {
+    statusEl.textContent = "ભૂલ આવી. ફરી પ્રયાસ કરો.";
+  }
+  snapBtn.disabled = false;
+};
+
+document.getElementById("share").onclick = () => {
+  const msg = encodeURIComponent(nameInput.value.trim());
+  if (!msg) { statusEl.textContent = "પહેલાં નામ લખો અથવા સ્કેન કરો."; return; }
+  window.open(`https://wa.me/${PHONE}?text=${msg}`, "_blank");
+};
+</script>
+</body>
+</html>
